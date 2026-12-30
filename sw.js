@@ -1,4 +1,4 @@
-const CACHE = "hisaab-v1";
+const CACHE = "hisaab-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -26,16 +26,16 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  // Network-first: any update lands on the next load; the cache is only the offline fallback.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy));
-        }
-        return res;
-      }).catch(() => cached || caches.match("./index.html"));
-      return cached || network;
-    })
+    fetch(req).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(req, copy));
+      }
+      return res;
+    }).catch(() =>
+      caches.match(req).then((cached) => cached || caches.match("./index.html"))
+    )
   );
 });
