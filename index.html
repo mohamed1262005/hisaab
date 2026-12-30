@@ -178,6 +178,7 @@
   .tx-amt{font-size:16px;font-weight:700;white-space:nowrap}
   .tx-amt.in{color:var(--green)}
   .tx-amt.out{color:var(--red)}
+  .tx-amt.none{color:var(--muted);font-weight:600}
   /* sheet */
   .backdrop{
     position:fixed;inset:0;background:rgba(15,26,40,.45);
@@ -308,8 +309,8 @@
     </div>
     <form id="txForm" novalidate>
       <div class="form-field">
-        <label for="fAmount">المبلغ (ج.م)</label>
-        <input id="fAmount" class="input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" required>
+        <label for="fAmount">المبلغ (ج.م) — اختياري</label>
+        <input id="fAmount" class="input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="سيبه فاضي لو مش عارف المبلغ">
       </div>
       <div class="form-field">
         <label for="fDate">التاريخ</label>
@@ -386,7 +387,11 @@
   var nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
   function num(n) { return nf.format(Math.round(n * 100) / 100); }
   function money(n) { return num(n) + " ج.م"; }
+  function hasAmount(x) {
+    return typeof x.amount === "number" && isFinite(x.amount);
+  }
   function signedMoney(n, type) {
+    if (typeof n !== "number" || !isFinite(n)) return "—";
     return (type === "income" ? "+" : "−") + " " + num(n) + " ج.م";
   }
   function todayStr(d) {
@@ -428,6 +433,7 @@
   function totals(list) {
     var t = { income: 0, expense: 0, net: 0 };
     list.forEach(function (x) {
+      if (!hasAmount(x)) return;
       if (x.type === "income") t.income += x.amount;
       else t.expense += x.amount;
     });
@@ -567,7 +573,7 @@
         return '<button class="tx" type="button" data-tx="' + x.id + '">' +
           '<span class="tx-mark ' + (isIn ? "in" : "out") + '">' + (isIn ? "+" : "−") + '</span>' +
           '<span class="tx-text"><span class="tx-title">' + esc(title) + '</span>' + note + '</span>' +
-          '<span class="tx-amt ' + (isIn ? "in" : "out") + '">' + signedMoney(x.amount, x.type) + '</span>' +
+          '<span class="tx-amt ' + (hasAmount(x) ? (isIn ? "in" : "out") : "none") + '">' + signedMoney(x.amount, x.type) + '</span>' +
         '</button>';
       }).join("");
       return '<div class="day-group"><div class="day-head">' + esc(dayLabel(g.date)) + '</div>' + rows + '</div>';
@@ -589,7 +595,7 @@
     state.mode = type;
     state.editId = tx ? tx.id : null;
     $("#sheetTitle").textContent = tx ? "تعديل حركة" : (type === "income" ? "دخل جديد" : "مصروف جديد");
-    $("#fAmount").value = tx ? tx.amount : "";
+    $("#fAmount").value = (tx && hasAmount(tx)) ? tx.amount : "";
     $("#fDate").value = tx ? tx.date : todayStr();
     $("#fNote").value = tx ? (tx.note || "") : "";
     fillCategories(type, tx ? (tx.category || "") : "");
@@ -609,20 +615,24 @@
 
   function saveTx(ev) {
     ev.preventDefault();
-    var amount = parseFloat($("#fAmount").value);
+    var rawAmount = $("#fAmount").value.trim();
+    var amount = null;
     var date = $("#fDate").value;
     var msg = $("#formMsg");
-    if (!isFinite(amount) || amount <= 0) {
-      msg.textContent = "اكتب مبلغ أكبر من صفر.";
-      $("#fAmount").focus();
-      return;
+    if (rawAmount !== "") {
+      var parsed = parseFloat(rawAmount);
+      if (!isFinite(parsed) || parsed <= 0) {
+        msg.textContent = "المبلغ لازم يكون رقم أكبر من صفر، أو سيبه فاضي.";
+        $("#fAmount").focus();
+        return;
+      }
+      amount = Math.round(parsed * 100) / 100;
     }
     if (!date) {
       msg.textContent = "اختار التاريخ.";
       $("#fDate").focus();
       return;
     }
-    amount = Math.round(amount * 100) / 100;
     var acc = account();
     if (!acc) return;
     var payload = {
